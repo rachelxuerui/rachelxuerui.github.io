@@ -11,6 +11,18 @@
 
   if (!templateCells.length) return;
 
+  const projectTemplateIndices = new Map();
+
+  templateCells.forEach((cell, index) => {
+    const projectId = cell.dataset.project;
+
+    if (!projectId) return;
+
+    const indices = projectTemplateIndices.get(projectId) || [];
+    indices.push(index);
+    projectTemplateIndices.set(projectId, indices);
+  });
+
   const preloadDistance = 1600;
   const maxVirtualHeight = 18000000;
   const renderedCells = new Map();
@@ -161,6 +173,64 @@
     render();
   };
 
+  const isProjectInView = projectId => {
+    const containerBounds = container.getBoundingClientRect();
+
+    return [...renderedCells.values()].some(cell => {
+      if (cell.dataset.project !== projectId) return false;
+
+      const cellBounds = cell.getBoundingClientRect();
+      return (
+        cellBounds.bottom > containerBounds.top &&
+        cellBounds.top < containerBounds.bottom
+      );
+    });
+  };
+
+  const scrollToNearestProject = projectId => {
+    if (!cellSize || isProjectInView(projectId)) return false;
+
+    const templateIndices = projectTemplateIndices.get(projectId);
+    if (!templateIndices?.length) return false;
+
+    const viewportCenterIndex = Math.floor(
+      (container.scrollTop + container.clientHeight / 2) / cellSize
+    ) * columns + Math.floor(columns / 2);
+    const maximumIndex = virtualRows * columns - 1;
+    let closestIndex = null;
+
+    templateIndices.forEach(templateIndex => {
+      const nearestRepeat = Math.round(
+        (viewportCenterIndex - templateIndex) / templateCells.length
+      );
+
+      for (let repeat = nearestRepeat - 1; repeat <= nearestRepeat + 1; repeat++) {
+        const virtualIndex = templateIndex + repeat * templateCells.length;
+
+        if (virtualIndex < 0 || virtualIndex > maximumIndex) continue;
+
+        if (
+          closestIndex === null ||
+          Math.abs(virtualIndex - viewportCenterIndex) <
+            Math.abs(closestIndex - viewportCenterIndex)
+        ) {
+          closestIndex = virtualIndex;
+        }
+      }
+    });
+
+    if (closestIndex === null) return false;
+
+    const targetRow = Math.floor(closestIndex / columns);
+    const targetTop = Math.max(
+      0,
+      targetRow * cellSize - (container.clientHeight - cellSize) / 2
+    );
+
+    container.scrollTo({ top: targetTop, behavior: 'smooth' });
+    return true;
+  };
+
   measure();
 
   container.addEventListener('scroll', () => {
@@ -179,4 +249,9 @@
     clearTimeout(resizeTimeout);
     resizeTimeout = setTimeout(measure, 100);
   });
+
+  window.looseFilesGrid = {
+    hasProject: projectId => projectTemplateIndices.has(projectId),
+    scrollToNearestProject
+  };
 })();

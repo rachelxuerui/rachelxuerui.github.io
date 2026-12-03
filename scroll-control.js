@@ -34,7 +34,9 @@
   }, true);
 
   window.addEventListener('wheel', (e) => {
-    if (!hoveringProjectMedia || !overlay.classList.contains('active')) return;
+    if (!hoveringProjectMedia ||
+        !overlay.classList.contains('active') ||
+        !overlay.classList.contains('hover-preview')) return;
 
     e.preventDefault();
     overlayContent.scrollTop += normalizeWheelDelta(e);
@@ -66,7 +68,9 @@
   };
 
   window.addEventListener('wheel', (e) => {
-    if (!hoveringLogo || !overlay.classList.contains('active')) return;
+    if (!hoveringLogo ||
+        !overlay.classList.contains('active') ||
+        !overlay.classList.contains('hover-preview')) return;
 
     e.preventDefault();
     overlayContent.scrollTop += normalizeWheelDelta(e);

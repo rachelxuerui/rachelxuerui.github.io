@@ -49,10 +49,15 @@
           return;
         }
 
+        if (!window.looseFilesGrid?.hasProject(item.dataset.project)) {
+          return;
+        }
+
         clearSidebarProject();
         sidebarProjectId = item.dataset.project;
         container.classList.add('sidebar-project-highlight');
         markSidebarProject(sidebarProjectId);
+        window.looseFilesGrid?.scrollToNearestProject(sidebarProjectId);
       });
 
       sidebar.addEventListener('mouseout', event => {
