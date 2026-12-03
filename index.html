@@ -5,8 +5,8 @@
     (() => {
       const colorScheme = window.matchMedia('(prefers-color-scheme: dark)');
       const iconPath = ({ matches }) => matches
-        ? '/assets/000_dg_2502_favicon-w.png?v=2'
-        : '/assets/000_dg_2502_favicon.png?v=2';
+        ? '/assets/000_dg_2502_favicon-dark-v3.png'
+        : '/assets/000_dg_2502_favicon.png?v=3';
 
       // Safari selects the favicon during head parsing, before later DOM updates.
       document.write(`<link id="site-favicon" rel="icon" type="image/png" href="${iconPath(colorScheme)}">`);
