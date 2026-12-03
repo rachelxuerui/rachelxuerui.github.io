@@ -28,6 +28,7 @@
   let hideTimeout;
   let hoverPreviewRequested = false;
   let removeMobileDetailPeek = null;
+  let stopDetailShadowTracking = null;
 
   const hoverDelay =
     parseInt(
@@ -36,7 +37,7 @@
     ) || 100;
 
   const usesSingleColumnProjectLayout = () =>
-    window.matchMedia('(max-width: 899px)').matches;
+    window.matchMedia('(max-width: 750px)').matches;
 
 
   // =========================
@@ -308,6 +309,58 @@
   }
 
 
+  function deactivateRightOverlay() {
+    currentClickedProject = null;
+    leftLocked = false;
+    stopDetailShadowTracking?.();
+
+    rightOverlay?.classList.remove('active');
+    rightOverlay?.setAttribute('aria-hidden', 'true');
+    rightOverlay?.setAttribute('inert', '');
+  }
+
+
+  function trackFrontDetailImage() {
+    stopDetailShadowTracking?.();
+
+    const detailImages = [...rightContent.querySelectorAll('.detail-image')];
+
+    if (!detailImages.length) return;
+
+    let frameId = null;
+
+    const update = () => {
+      frameId = null;
+
+      const step = detailImages[0].offsetHeight || 1;
+      const index = Math.min(
+        detailImages.length - 1,
+        Math.floor(rightContent.scrollTop / step)
+      );
+
+      detailImages.forEach((image, imageIndex) => {
+        image.classList.toggle('is-front', imageIndex === index);
+      });
+    };
+
+    const onScroll = () => {
+      if (frameId === null) {
+        frameId = requestAnimationFrame(update);
+      }
+    };
+
+    rightContent.addEventListener('scroll', onScroll, { passive: true });
+    update();
+
+    stopDetailShadowTracking = () => {
+      rightContent.removeEventListener('scroll', onScroll);
+      if (frameId !== null) cancelAnimationFrame(frameId);
+      detailImages.forEach(image => image.classList.remove('is-front'));
+      stopDetailShadowTracking = null;
+    };
+  }
+
+
   async function showLeftOverlay(
     projectId,
     focusClose = false,
@@ -315,6 +368,10 @@
   ) {
 
     if (!leftOverlay || !leftContent) return;
+
+    if (usesSingleColumnProjectLayout()) {
+      deactivateRightOverlay();
+    }
 
     if (!hoverPreview) {
       hoverPreviewRequested = false;
@@ -386,7 +443,7 @@
 
 
 
-async function showRightOverlay(projectId, scrollTarget = null, focusClose = true) {
+  async function showRightOverlay(projectId, scrollTarget = null, focusClose = true) {
 
   if (!hasDetails(projectId)) {
     return;
@@ -401,6 +458,7 @@ async function showRightOverlay(projectId, scrollTarget = null, focusClose = tru
 
 
   rightContent.innerHTML = html;
+  trackFrontDetailImage();
 
   rightOverlay.classList.add('active');
   rightOverlay.setAttribute('aria-hidden', 'false');
@@ -431,6 +489,26 @@ async function showRightOverlay(projectId, scrollTarget = null, focusClose = tru
 
 }
 
+  async function refreshOpenProjectLayout(isSingleColumn) {
+    if (!currentProject || !leftOverlay?.classList.contains('active')) {
+      if (isSingleColumn) deactivateRightOverlay();
+      return;
+    }
+
+    if (leftOverlay.classList.contains('hover-preview')) {
+      if (isSingleColumn) hideHover();
+      return;
+    }
+
+    const projectId = currentProject;
+
+    await showLeftOverlay(projectId, false);
+
+    if (!isSingleColumn && hasDetails(projectId)) {
+      await showRightOverlay(projectId, null, false);
+    }
+  }
+
   function hideLeftOverlay() {
 
     if (leftLocked) return;
@@ -442,22 +520,42 @@ async function showRightOverlay(projectId, scrollTarget = null, focusClose = tru
     leftOverlay?.setAttribute('aria-hidden', 'true');
     leftOverlay?.setAttribute('inert', '');
 
+    clearLooseFileSelection();
+
     if (focusReturnTarget) {
-      focusReturnTarget.focus();
+      const returnTarget = focusReturnTarget;
       focusReturnTarget = null;
+
+      if (returnTarget.matches('.cell img, .cell video')) {
+        content?.focus({ preventScroll: true });
+      } else {
+        returnTarget.focus({ preventScroll: true });
+      }
     }
+  }
+
+  function clearLooseFileSelection() {
+    if (!content) return;
+
+    content.classList.add('suppress-media-hover');
+    content.classList.remove('sidebar-project-highlight');
+    content
+      .querySelectorAll('.same-project, .sidebar-project')
+      .forEach(media => media.classList.remove('same-project', 'sidebar-project'));
+
+    requestAnimationFrame(() => {
+      content.addEventListener(
+        'pointermove',
+        () => content.classList.remove('suppress-media-hover'),
+        { once: true, passive: true }
+      );
+    });
   }
 
 
   function hideRightOverlay() {
 
-    currentClickedProject = null;
-
-    leftLocked = false;
-
-    rightOverlay?.classList.remove('active');
-    rightOverlay?.setAttribute('aria-hidden', 'true');
-    rightOverlay?.setAttribute('inert', '');
+    deactivateRightOverlay();
 
     hideLeftOverlay();
   }
@@ -593,6 +691,12 @@ async function showRightOverlay(projectId, scrollTarget = null, focusClose = tru
     }
   );
 
+  const projectLayoutQuery = window.matchMedia('(max-width: 750px)');
+
+  projectLayoutQuery.addEventListener('change', event => {
+    refreshOpenProjectLayout(event.matches);
+  });
+
   sidebar?.addEventListener(
     'keydown',
     event => {
@@ -611,225 +715,131 @@ async function showRightOverlay(projectId, scrollTarget = null, focusClose = tru
 
 
   if (content) {
-
+    content.setAttribute('tabindex', '-1');
 
     content.addEventListener(
       'scroll',
       () => {
-
         isScrolling = true;
-
-
         clearTimeout(scrollTimeout);
-
-
         scrollTimeout = setTimeout(() => {
-
           isScrolling = false;
-
         }, 150);
-
-
       },
-      { passive:true }
+      { passive: true }
     );
 
+    // Choose the interaction at event time so it remains correct after resizing.
+    content.addEventListener('click', async event => {
+      const media = event.target.closest('.cell img, .cell video');
 
+      if (!media || media.classList.contains('pdf-thumbnail')) return;
+
+      const cell = media.closest('.cell[data-project]');
+
+      if (!cell) return;
+
+      if (usesSingleColumnProjectLayout()) {
+        event.stopPropagation();
+        showLeftOverlay(cell.dataset.project, true);
+        return;
+      }
+
+      if (!hasDetails(cell.dataset.project)) return;
+
+      await showLeftOverlay(cell.dataset.project, false);
+      await showRightOverlay(cell.dataset.project);
+    });
+
+    content.addEventListener('keydown', async event => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+
+      const media = event.target.closest('.cell img, .cell video');
+
+      if (!media) return;
+
+      const cell = media.closest('.cell[data-project]');
+
+      if (!cell) return;
+
+      if (media.classList.contains('pdf-thumbnail')) {
+        event.preventDefault();
+        media.click();
+        return;
+      }
+
+      if (usesSingleColumnProjectLayout()) {
+        event.preventDefault();
+        showLeftOverlay(cell.dataset.project, true);
+        return;
+      }
+
+      if (hasDetails(cell.dataset.project)) {
+        event.preventDefault();
+        await showLeftOverlay(cell.dataset.project, false);
+        await showRightOverlay(cell.dataset.project);
+      }
+    });
+
+    content.addEventListener('focusin', event => {
+      if (usesSingleColumnProjectLayout()) return;
+
+      const media = event.target.closest('.cell img, .cell video');
+
+      if (media && !media.classList.contains('pdf-thumbnail')) {
+        const cell = media.closest('.cell[data-project]');
+
+        if (cell?.dataset.project) showHover(cell.dataset.project, true);
+      }
+    });
+
+    content.addEventListener('focusout', event => {
+      if (usesSingleColumnProjectLayout()) return;
+
+      const media = event.target.closest('.cell img, .cell video');
+
+      if (media && !media.classList.contains('pdf-thumbnail')) hideHover();
+    });
 
     content.addEventListener(
-      'click',
+      'mouseenter',
       event => {
-
-        const media =
-          event.target.closest('.cell img, .cell video');
-
-
-        if (!media ||
-            media.classList.contains('pdf-thumbnail')) {
-          return;
-        }
-
-
-        const cell =
-          media.closest('.cell[data-project]');
-
-
-        if (!cell) return;
-
         if (usesSingleColumnProjectLayout()) return;
 
-        showRightOverlay(cell.dataset.project);
+        const media = event.target.closest('.cell img, .cell video');
 
-      }
-    );
-
-    content.addEventListener(
-      'keydown',
-      event => {
-        if (event.key !== 'Enter' && event.key !== ' ') return;
-
-        const media =
-          event.target.closest('.cell img, .cell video');
-
-        if (!media) return;
+        if (!media || media.classList.contains('pdf-thumbnail')) return;
 
         const cell = media.closest('.cell[data-project]');
 
-        if (!cell) return;
-
-        if (media.classList.contains('pdf-thumbnail')) {
-          event.preventDefault();
-          media.click();
-          return;
-        }
-
-        if (!usesSingleColumnProjectLayout() && hasDetails(cell.dataset.project)) {
-          event.preventDefault();
-          showRightOverlay(cell.dataset.project);
-        }
-      }
-    );
-
-  }
-
-
-
-  if (usesSingleColumnProjectLayout()) {
-
-
-    content?.addEventListener(
-      'click',
-      event => {
-
-        const media =
-          event.target.closest('.cell img, .cell video');
-
-
-        if (!media ||
-            media.classList.contains('pdf-thumbnail')) {
-          return;
-        }
-
-
-        event.stopPropagation();
-
-
-        const cell =
-          media.closest('.cell[data-project]');
-
-
-        if (cell?.dataset.project) {
-
-          showLeftOverlay(
-            cell.dataset.project,
-            true
-          );
-
-        }
-
-      }
-    );
-
-  } else {
-
-    content?.addEventListener(
-      'focusin',
-      event => {
-        const media =
-          event.target.closest('.cell img, .cell video');
-
-        if (media && !media.classList.contains('pdf-thumbnail')) {
-          const cell = media.closest('.cell[data-project]');
-
-          if (cell?.dataset.project) {
-            showHover(cell.dataset.project, true);
-          }
-        }
-      }
-    );
-
-    content?.addEventListener(
-      'focusout',
-      event => {
-        const media =
-          event.target.closest('.cell img, .cell video');
-
-        if (media && !media.classList.contains('pdf-thumbnail')) {
-          hideHover();
-        }
-      }
-    );
-
-
-    content?.addEventListener(
-      'mouseenter',
-      event => {
-
-        const media =
-          event.target.closest('.cell img, .cell video');
-
-
-        if (!media ||
-            media.classList.contains('pdf-thumbnail')) {
-          return;
-        }
-
-
-        const cell =
-          media.closest('.cell[data-project]');
-
-
-        if (cell?.dataset.project) {
-
-          showHover(
-            cell.dataset.project
-          );
-
-        }
-
+        if (cell?.dataset.project) showHover(cell.dataset.project);
       },
       true
     );
 
-
-
-    content?.addEventListener(
+    content.addEventListener(
       'mouseleave',
       event => {
+        if (usesSingleColumnProjectLayout()) return;
 
-        const media =
-          event.target.closest('.cell img, .cell video');
+        const media = event.target.closest('.cell img, .cell video');
 
-
-        if (media &&
-            !media.classList.contains('pdf-thumbnail')) {
-
-          hideHover();
-
-        }
-
+        if (media && !media.classList.contains('pdf-thumbnail')) hideHover();
       },
       true
     );
-
   }
 
   logo?.addEventListener('click', () => {
-    if (usesSingleColumnProjectLayout()) {
-      showLeftOverlay('000', true);
-    }
+    if (usesSingleColumnProjectLayout()) showLeftOverlay('000', true);
   });
 
   logo?.addEventListener('mouseenter', () => {
-    if (!usesSingleColumnProjectLayout()) {
-      showHover('000');
-    }
+    if (!usesSingleColumnProjectLayout()) showHover('000');
   });
 
   logo?.addEventListener('mouseleave', () => {
-    if (!usesSingleColumnProjectLayout()) {
-      hideHover();
-    }
+    if (!usesSingleColumnProjectLayout()) hideHover();
   });
 
 })();

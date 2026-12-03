@@ -1,31 +1,38 @@
 (() => {
   const sidebar = document.querySelector('.sidebar');
+  const page = document.body;
   const leftOverlay = document.getElementById('project-overlay');
   const rightOverlay = document.getElementById('project-overlay-right');
   const usesSingleColumnProjectLayout = () =>
-    window.matchMedia('(max-width: 899px)').matches;
+    window.matchMedia('(max-width: 750px)').matches;
 
   const syncOverlayWidth = () => {
-    if (!sidebar || !leftOverlay) return;
+    if (!sidebar || !leftOverlay || !page) return;
 
     if (usesSingleColumnProjectLayout()) {
+      leftOverlay.style.left = '';
       leftOverlay.style.width = '';
 
       if (rightOverlay) {
         rightOverlay.style.left = '';
+        rightOverlay.style.right = '';
       }
 
       return;
     }
 
-    const sidebarWidth = sidebar.offsetWidth;
+    const pageBounds = page.getBoundingClientRect();
+    const sidebarBounds = sidebar.getBoundingClientRect();
+    const sidebarBoundary = Math.ceil(sidebarBounds.right) + 1;
+    const pageRightInset = Math.max(0, window.innerWidth - pageBounds.right);
 
-    // Left overlay = sidebar width
-    leftOverlay.style.width = `${sidebarWidth}px`;
+    // Confine both panes to the centered page frame, including subpixel safety.
+    leftOverlay.style.left = `${pageBounds.left}px`;
+    leftOverlay.style.width = `${sidebarBoundary - pageBounds.left}px`;
 
-    // Right overlay starts after sidebar
     if (rightOverlay) {
-      rightOverlay.style.left = `${sidebarWidth}px`;
+      rightOverlay.style.left = `${sidebarBoundary}px`;
+      rightOverlay.style.right = `${pageRightInset}px`;
     }
   };
 
@@ -38,6 +45,11 @@
     clearTimeout(resizeTimeout);
     resizeTimeout = setTimeout(syncOverlayWidth, 100);
   });
+
+  const sidebarResizeObserver = new ResizeObserver(syncOverlayWidth);
+  sidebarResizeObserver.observe(sidebar);
+
+  document.fonts?.ready.then(syncOverlayWidth);
 
   // Sync when left overlay is activated
   if (leftOverlay) {
