@@ -812,19 +812,24 @@ async function showRightOverlay(projectId, scrollTarget = null, focusClose = tru
       true
     );
 
-
-
-    logo?.addEventListener(
-      'mouseenter',
-      () => showHover('000')
-    );
-
-
-    logo?.addEventListener(
-      'mouseleave',
-      hideHover
-    );
-
   }
+
+  logo?.addEventListener('click', () => {
+    if (usesSingleColumnProjectLayout()) {
+      showLeftOverlay('000', true);
+    }
+  });
+
+  logo?.addEventListener('mouseenter', () => {
+    if (!usesSingleColumnProjectLayout()) {
+      showHover('000');
+    }
+  });
+
+  logo?.addEventListener('mouseleave', () => {
+    if (!usesSingleColumnProjectLayout()) {
+      hideHover();
+    }
+  });
 
 })();
