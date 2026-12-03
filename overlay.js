@@ -730,14 +730,6 @@ async function showRightOverlay(projectId, scrollTarget = null, focusClose = tru
       }
     );
 
-
-
-    logo?.addEventListener(
-      'click',
-      () => showLeftOverlay('000', true)
-    );
-
-
   } else {
 
     content?.addEventListener(
