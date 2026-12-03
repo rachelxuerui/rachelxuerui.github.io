@@ -1,8 +1,21 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <link rel="icon" type="image/png" href="/assets/000_dg_2502_favicon.png" media="(prefers-color-scheme: light)">
-  <link rel="icon" type="image/png" href="/assets/000_dg_2502_favicon-w.png" media="(prefers-color-scheme: dark)">
+  <link id="site-favicon" rel="icon" type="image/png" href="/assets/000_dg_2502_favicon.png">
+  <script>
+    (() => {
+      const favicon = document.getElementById('site-favicon');
+      const colorScheme = window.matchMedia('(prefers-color-scheme: dark)');
+      const updateFavicon = ({ matches }) => {
+        favicon.href = matches
+          ? '/assets/000_dg_2502_favicon-w.png'
+          : '/assets/000_dg_2502_favicon.png';
+      };
+
+      updateFavicon(colorScheme);
+      colorScheme.addEventListener('change', updateFavicon);
+    })();
+  </script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>000</title>
